@@ -55,6 +55,9 @@ export function queueEntry(meta, { file, url, addedAt }) {
         file,
         url,
         seconds: meta.seconds || null,
+        // The frame TikTok shows as the cover (Zernio's default is 1 s, which
+        // is often before the hook's text is on screen).
+        coverMs: Number.isFinite(meta.coverMs) ? Math.round(meta.coverMs) : null,
         width: VIDEO.width,
         height: VIDEO.height,
         // A narrator speaks over the whole video (with an original music bed

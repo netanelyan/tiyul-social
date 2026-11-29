@@ -10179,15 +10179,20 @@ group('the daily slate - one tap a day, and nothing goes out unapproved');
   // narrated video a day, Sunday to Thursday, approved automatically with the
   // digest's skip button as the stop, and no slideshows at all (the owner's call).
   // Paused from the night of 2026-11-25 to 2026-11-28 while the videos moved to
-  // map journeys about countries.
+  // map journeys about countries. Since 2026-11-28 the videos are explainers
+  // and post every day: Friday before Shabbat, Saturday after it.
   eq('the slate is on', liveSlate.on, true);
   eq('and not paused, the map journeys are queued', liveSlate.paused, false);
   eq('approved without a tap, the skip button is the stop', liveSlate.autoApprove, true);
   eq('TikTok slate posts are public', postConfig().publish.tiktok.privacy, 'PUBLIC_TO_EVERYONE');
   const days = ['2026-10-11', '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17'];
   ok('no slideshow slot on any day of the week', days.every((d) => { const s = plan.slotsFor(d, liveSlate); return !s.tiktok.length && !s.instagram.length; }));
-  ok('one video a day Sunday to Thursday', days.slice(0, 5).every((d) => { const v = plan.slotsFor(d, liveSlate.videos); return v.tiktok.length === 1 && v.instagram.length === 1; }));
-  ok('and none on Friday or Saturday', days.slice(5).every((d) => { const v = plan.slotsFor(d, liveSlate.videos); return !v.tiktok.length && !v.instagram.length; }));
+  ok('one video a day, every day of the week', days.every((d) => { const v = plan.slotsFor(d, liveSlate.videos); return v.tiktok.length === 1 && v.instagram.length === 1; }));
+  const hourOf = (t) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(t));
+  const friV = plan.slotsFor(days[5], liveSlate.videos);
+  const satV = plan.slotsFor(days[6], liveSlate.videos);
+  ok("Friday's video posts before Shabbat", [...friV.tiktok, ...friV.instagram].every((t) => hourOf(t) < 15));
+  ok("and Saturday's after it", [...satV.tiktok, ...satV.instagram].every((t) => hourOf(t) >= 20));
 
   /*
     The scheduling mechanics below are checked on the slideshow schedule the

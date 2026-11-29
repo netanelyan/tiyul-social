@@ -358,6 +358,9 @@ export function videoBody(cand, { platform, accountId, privacy, videoUrl }) {
       content_preview_confirmed: true,
       express_consent_given: true,
     };
+    // The cover: the frame chosen when the video was made, else Zernio's 1 s.
+    const coverMs = cand.clip?.coverMs;
+    if (Number.isFinite(coverMs) && coverMs >= 0) body.tiktokSettings.video_cover_timestamp_ms = Math.round(coverMs);
   }
   return body;
 }
