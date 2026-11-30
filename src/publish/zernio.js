@@ -145,6 +145,28 @@ export function platformPart(post, platform) {
 export const tiktokPart = (post) => platformPart(post, 'tiktok');
 
 /**
+ * What the posts on one connected account did, newest first, as Zernio reports
+ * it: [{ post, part, analytics }]. For TikTok that includes the share of viewers
+ * still watching at each second (retentionCurve), which TikTok's own API would
+ * only give this app with a scope it was never granted (src/metrics/tiktok.js).
+ * The analytics list holds every account in the Zernio workspace (BrickDeal's
+ * too), so it is filtered to this project's account.
+ */
+export async function postAnalytics(platform, { env = process.env, fetchImpl, pages = 2, accountId = null } = {}) {
+  const id = accountId || (await accountIdFor(platform, { env, fetchImpl }));
+  const out = [];
+  for (let page = 1; page <= pages; page++) {
+    const { posts = [] } = await call(`/analytics?platform=${platform}&limit=50&page=${page}`, { env, fetchImpl, step: 'analytics' });
+    for (const post of posts) {
+      const mine = (post.platforms || []).find((x) => x.platform === platform && x.accountId === id);
+      if (mine) out.push({ post, part: platformPart(post, platform), analytics: mine.analytics || post.analytics || {} });
+    }
+    if (posts.length < 50) break;
+  }
+  return out;
+}
+
+/**
  * The id a publish result is recorded under in the metrics row.
  *
  * A Zernio post whose platform has not resolved yet is recorded under Zernio's own

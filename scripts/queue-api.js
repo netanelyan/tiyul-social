@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/env.js';
 import { addToInbox, entryProblem, readInbox } from '../src/slate/inbox.js';
 import { queueEntry } from './queue-videos.js';
+import * as zernioStats from '../src/metrics/zernio.js';
 
 // The door the nightly video run comes in through.
 //
@@ -18,6 +19,8 @@ import { queueEntry } from './queue-videos.js';
 // button is still the stop.
 //
 //   GET  /status   what is queued and every video ever made (by id)
+//   GET  /stats    what the posted videos did on TikTok and Instagram (from
+//                  Zernio), so a run can see which openings kept viewers
 //   GET  /kit.tgz  the video kit: the desktop's demos/anim (kit-base.tgz,
 //                  uploaded by demos/publish-kit.sh) with every patch since
 //   POST /video    multipart: video (mp4), meta (the json make.mjs writes),
@@ -99,6 +102,49 @@ function status() {
   return { queued, made: madeIds(), kitPatches: patches };
 }
 
+/**
+ * Each posted video's numbers, newest first: views, likes, comments, shares,
+ * follows, average watch, and on TikTok the share of viewers still watching at
+ * 1, 3, 10 and 20 seconds (`hold`). Read from Zernio at most every 30 minutes.
+ */
+let statsCache = null;
+async function stats() {
+  if (statsCache && Date.now() - statsCache.at < 30 * 60_000) return statsCache.body;
+  const errors = {};
+  const byPost = async (platform) => {
+    try {
+      return new Map((await zernioStats.recent(platform)).map((p) => [p.postId, p.stats]));
+    } catch (e) {
+      errors[platform] = e.message;
+      return new Map();
+    }
+  };
+  const [tt, ig] = [await byPost('tiktok'), await byPost('instagram')];
+  let rows = {};
+  try {
+    rows = JSON.parse(readFileSync(process.env.METRICS_PATH || path.join(ROOT, 'data', 'metrics.json'), 'utf8')).posts || {};
+  } catch {}
+  const videos = Object.values(rows)
+    .filter((r) => r.shape?.format === 'queue')
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .map((r) => ({
+      id: r.id.replace(/^queue-/, ''),
+      headline: r.shape?.hookText || null,
+      seconds: r.shape?.seconds ?? null,
+      postedAt: r.at,
+      tiktok: tt.get(r.media?.tiktok) || null,
+      instagram: ig.get(r.media?.instagram) || null,
+    }));
+  const body = {
+    readAt: new Date().toISOString(),
+    note: 'hold = share of TikTok viewers still watching at 1/3/10/20 s; watchSeconds = average watch; completion = share who watched to the end. Videos under two days old are still collecting views.',
+    videos,
+    ...(Object.keys(errors).length ? { errors } : {}),
+  };
+  statsCache = { at: Date.now(), body };
+  return body;
+}
+
 async function upload(req) {
   const form = await new Request('http://local/', { method: 'POST', headers: req.headers, body: req, duplex: 'half' }).formData();
   const video = form.get('video');
@@ -149,6 +195,7 @@ function main() {
     try {
       if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
       if (route === 'GET /status') return send(res, 200, status());
+      if (route === 'GET /stats') return send(res, 200, await stats());
       if (route === 'GET /kit.tgz') {
         if (!existsSync(KIT)) return send(res, 404, { error: 'no kit uploaded yet' });
         res.writeHead(200, { 'content-type': 'application/gzip' });

@@ -163,6 +163,20 @@ export function weeklyReport({ days = 7, rows = null, now = Date.now() } = {}) {
     for (const r of scored.slice(-3).reverse()) lines.push(`   ${pct(r.best.saveRate)} · ${describe(r)}`);
   }
 
+  // THE VIDEOS, BY HOW MANY STAYED. Views say how far TikTok pushed a video; the
+  // share still watching at 1, 3 and 10 seconds says whether the opening worked,
+  // which is the thing the next video can change (Zernio, ./zernio.js).
+  const held = entries.filter((e) => e.stats?.tiktok?.hold).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  if (held.length) {
+    const h = (v) => (v == null ? ' -' : `${Math.round(v * 100)}%`);
+    lines.push('');
+    lines.push('🎬 סרטונים בטיקטוק: נשארו לצפות אחרי 1 / 3 / 10 שניות');
+    for (const e of held) {
+      const t = e.stats.tiktok;
+      lines.push(`   ${h(t.hold[1])} / ${h(t.hold[3])} / ${h(t.hold[10])} · ${t.views ?? 0} צפיות · ${t.watchSeconds ?? '?'} שנ׳ בממוצע · ${String(e.shape?.hookText || e.id).slice(0, 40)}`);
+    }
+  }
+
   // The suggestion, as a sentence, never as an edit.
   const byType = rankBy(entries, 'type');
   const solid = byType.filter((r) => !r.thin);

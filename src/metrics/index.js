@@ -1,5 +1,6 @@
 import * as igMetrics from './instagram.js';
 import * as ttMetrics from './tiktok.js';
+import * as zernioMetrics from './zernio.js';
 import * as metricsStore from './store.js';
 
 export { metricsStore };
@@ -47,8 +48,26 @@ export async function collect({ days = 30, limit = 40 } = {}) {
   }
 
   // --- TikTok --------------------------------------------------------------
+  // TikTok's own API is blocked for this app (./tiktok.js), so the numbers come
+  // from Zernio, which publishes the posts and reads them back - with the
+  // watch-time and still-watching numbers the Display API never had.
   const gate = ttMetrics.available();
-  if (!gate.ok) {
+  if (!gate.ok && zernioMetrics.configured()) {
+    try {
+      const posts = await zernioMetrics.recent('tiktok');
+      const byId = new Map(posts.map((p) => [p.postId, p]));
+      const rows = metricsStore.rowsToRefresh('tiktok', { days });
+      out.tiktok.asked = rows.length;
+      for (const row of rows) {
+        const got = byId.get(row.media.tiktok);
+        if (!got) continue;
+        metricsStore.noteStats(row.id, 'tiktok', { ...got.stats, seconds: row.shape?.seconds ?? null });
+        out.tiktok.got++;
+      }
+    } catch (e) {
+      out.tiktok.why = `Zernio: ${e.message}`;
+    }
+  } else if (!gate.ok) {
     out.tiktok.why = gate.why;
   } else {
     try {

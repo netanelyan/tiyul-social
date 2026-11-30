@@ -2264,6 +2264,16 @@ eq('reconnecting with both clears it', missingScopes({ draft: true }).length, 0)
   const metricsTk = await import('../src/metrics/tiktok.js');
   ok('metrics see the connected account', !/not connected/.test(metricsTk.available().why || ''), metricsTk.available().why);
   ok('and name what is really missing, the video.list scope', /video\.list/.test(metricsTk.available().why || ''));
+  {
+    // Since 30 Nov 2026 TikTok's numbers come from Zernio (src/metrics/zernio.js).
+    const { statsOf } = await import('../src/metrics/zernio.js');
+    const tk = statsOf({ views: 272, likes: 5, comments: 0, shares: 0, saves: 0, follows: 0, igReelsAvgWatchTime: 8190, completionRate: 0.0356, impressionSources: { forYou: 0.996 }, retentionCurve: { 0: 1, 1: 0.48, 2: 0.38, 3: 0.32, 10: 0.22, 20: 0.15 } });
+    ok('Zernio numbers: views, and the average watch in seconds', tk.views === 272 && tk.watchSeconds === 8.2, JSON.stringify(tk));
+    ok('and the share still watching at 1, 3, 10 and 20 seconds', tk.hold[1] === 0.48 && tk.hold[3] === 0.32 && tk.hold[10] === 0.22 && tk.hold[20] === 0.15);
+    ok('a small completion rate is not rounded away', tk.completion === 0.036);
+    const ig = statsOf({ views: 2031, saves: 1, igReelsAvgWatchTime: 15900, retentionCurve: {} });
+    ok('Instagram has no curve, so no hold rather than empty numbers', ig.hold === null && ig.saved === 1 && ig.watchSeconds === 15.9);
+  }
   const metricsSrc = readFileSync(new URL('../src/metrics/tiktok.js', import.meta.url), 'utf8');
   ok('metrics never read a token field the store does not write', !/getTikTokToken\(\)\?\.token\b/.test(metricsSrc));
   ok('and fetch through the publisher\'s refreshing reader', /await liveToken\('metrics'\)/.test(metricsSrc));

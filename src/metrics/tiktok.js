@@ -3,6 +3,11 @@ import { SCOPES, liveToken } from '../publish/tiktok.js';
 
 // What a post did on TikTok, and the two reasons it probably cannot be answered.
 //
+// SINCE 30 NOV 2026 THE ANSWER COMES FROM ZERNIO (./zernio.js), which publishes the
+// posts and reads their numbers back, watch time and the still-watching curve
+// included. This module stays for the day the app gets its own scope; collect()
+// in ./index.js only uses Zernio while `available()` below says no.
+//
 // THIS MODULE IS HONEST ABOUT NOT WORKING RATHER THAN QUIETLY RETURNING NOTHING, which
 // is the whole point of it existing in this shape. The brief asked for TikTok numbers
 // "if our app can get that scope", and to "say so plainly if it doesn't". Two things
