@@ -101,6 +101,15 @@ export async function accountIdFor(platform, { env = process.env, fetchImpl } = 
 
 export const tiktokAccountId = (opts = {}) => accountIdFor('tiktok', opts);
 
+/**
+ * No commercial-content disclosure. Zernio documents no default for
+ * commercialContentType and posts that left it out went up labelled "Paid
+ * partnership" (owner, 4 Dec 2026), so it is said on every TikTok post. These
+ * are tiyul+'s own posts with no sponsor; "none" is the account's
+ * "No Commercial Content" option (GET /accounts/{id}/tiktok/creator-info).
+ */
+const NOT_COMMERCIAL = 'none';
+
 /** The request body for one carousel. Pure, so the tests can read it. */
 export function carouselBody(cand, { accountId, privacy, autoAddMusic }) {
   const images = cand.deck?.urls?.tiktok || [];
@@ -121,6 +130,7 @@ export function carouselBody(cand, { accountId, privacy, autoAddMusic }) {
       // TikTok's legal requirements, sent on every post (docs.zernio.com/platforms/tiktok).
       content_preview_confirmed: true,
       express_consent_given: true,
+      commercialContentType: NOT_COMMERCIAL,
     },
     publishNow: true,
   };
@@ -379,6 +389,7 @@ export function videoBody(cand, { platform, accountId, privacy, videoUrl }) {
       allow_stitch: true,
       content_preview_confirmed: true,
       express_consent_given: true,
+      commercialContentType: NOT_COMMERCIAL,
     };
     // The cover: the frame chosen when the video was made, else Zernio's 1 s.
     const coverMs = cand.clip?.coverMs;

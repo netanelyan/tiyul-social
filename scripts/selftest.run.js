@@ -10468,6 +10468,8 @@ group('the daily slate - one tap a day, and nothing goes out unapproved');
   ok('and a silent clip is no Reel either', silentReel?.code === 'no_sound');
 
   const vbody = z.videoBody({ tiktokCaption: 'כיתוב', instagramCaption: 'כיתוב לאינסטגרם' }, { platform: 'tiktok', accountId: 'a', privacy: 'PUBLIC_TO_EVERYONE', videoUrl: 'https://c/v.mp4' });
+  ok('a TikTok video says it is not commercial, so it is not labelled a paid partnership', vbody.tiktokSettings.commercialContentType === 'none');
+  ok('and so does a TikTok carousel', z.carouselBody({ deck: { urls: { tiktok: ['https://c/1.jpg'] } }, headline: 'h', tiktokCaption: 'c' }, { accountId: 'a', privacy: 'PUBLIC_TO_EVERYONE', autoAddMusic: true }).tiktokSettings.commercialContentType === 'none');
   ok('a TikTok video carries its caption as content, with the consent flags', vbody.content === 'כיתוב' && vbody.mediaItems[0].type === 'video' && vbody.tiktokSettings.content_preview_confirmed && vbody.tiktokSettings.express_consent_given);
   ok('and no photo-only fields', !('auto_add_music' in vbody.tiktokSettings) && !('description' in vbody.tiktokSettings));
   const rbody = z.videoBody({ tiktokCaption: 'כיתוב', instagramCaption: 'כיתוב לאינסטגרם' }, { platform: 'instagram', accountId: 'b', videoUrl: 'https://c/v.mp4' });
