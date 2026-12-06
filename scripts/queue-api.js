@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,10 @@ import * as zernioStats from '../src/metrics/zernio.js';
 //
 //   GET  /status   what is queued and every video ever made (by id)
 //   GET  /stats    what the posted videos did on TikTok and Instagram (from
-//                  Zernio), so a run can see which openings kept viewers
+//                  Zernio), so a run can see which openings kept viewers,
+//                  with TikTok's per-second curve and when each line is said
+//   GET  /made/<id>.mp4|json|mjs   a made video, its queue json or its script,
+//                  so a run can look at the latest video where people left
 //   GET  /kit.tgz  the video kit: the desktop's demos/anim (kit-base.tgz,
 //                  uploaded by demos/publish-kit.sh) with every patch since
 //   POST /video    multipart: video (mp4), meta (the json make.mjs writes),
@@ -55,6 +58,25 @@ function authorized(req) {
   const want = Buffer.from(process.env.QUEUE_UPLOAD_TOKEN || '');
   const got = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
   return want.length >= 32 && got.length === want.length && timingSafeEqual(got, want);
+}
+
+/** The newest stored copy of a made video's file (<id>.mp4, .json or .mjs), or null. */
+function madeFile(id, ext) {
+  if (!existsSync(QUEUE_DIR)) return null;
+  const found = readdirSync(QUEUE_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => path.join(QUEUE_DIR, d.name, `${id}.${ext}`))
+    .filter((f) => existsSync(f));
+  return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] || null;
+}
+
+/** When each line of a video is said, from its queue json (videos made since 6 Dec 2026). */
+function linesOf(id) {
+  try {
+    return JSON.parse(readFileSync(madeFile(id, 'json'), 'utf8')).lines || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Every video id that was ever queued from a folder in data/video-queue. */
@@ -132,12 +154,13 @@ async function stats() {
       headline: r.shape?.hookText || null,
       seconds: r.shape?.seconds ?? null,
       postedAt: r.at,
+      lines: linesOf(r.id.replace(/^queue-/, '')),
       tiktok: tt.get(r.media?.tiktok) || null,
       instagram: ig.get(r.media?.instagram) || null,
     }));
   const body = {
     readAt: new Date().toISOString(),
-    note: 'hold = share of TikTok viewers still watching at 1/3/10/20 s; watchSeconds = average watch; completion = share who watched to the end. Videos under two days old are still collecting views.',
+    note: 'hold = share of TikTok viewers still watching at 1/3/10/20 s, curve = the same at every second (curve[s]); lines = when each narration line is said (videos made since 6 Dec 2026); watchSeconds = average watch; completion = share who watched to the end. Videos under two days old are still collecting views.',
     videos,
     ...(Object.keys(errors).length ? { errors } : {}),
   };
@@ -196,6 +219,13 @@ function main() {
       if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
       if (route === 'GET /status') return send(res, 200, status());
       if (route === 'GET /stats') return send(res, 200, await stats());
+      const made = route.match(/^GET \/made\/([a-z0-9][a-z0-9-]{1,40})\.(mp4|json|mjs)$/);
+      if (made) {
+        const file = madeFile(made[1], made[2]);
+        if (!file) return send(res, 404, { error: `no ${made[1]}.${made[2]} kept` });
+        res.writeHead(200, { 'content-type': { mp4: 'video/mp4', json: 'application/json', mjs: 'text/javascript; charset=utf-8' }[made[2]], 'content-length': statSync(file).size });
+        return createReadStream(file).on('error', () => res.destroy()).pipe(res);
+      }
       if (route === 'GET /kit.tgz') {
         if (!existsSync(KIT)) return send(res, 404, { error: 'no kit uploaded yet' });
         res.writeHead(200, { 'content-type': 'application/gzip' });

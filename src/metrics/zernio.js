@@ -31,6 +31,9 @@ export function statsOf(a = {}, { seconds = null } = {}) {
     completion: a.completionRate ? Math.round(a.completionRate * 1000) / 1000 : null,
     // Still watching at 1, 3, 10 and 20 seconds (TikTok only).
     hold: curve ? { 1: at(1), 3: at(3), 10: at(10), 20: at(20) } : null,
+    // And at every second, curve[s] for second s: where in the script people
+    // left (the nightly run's post-mortem, PIPELINE.md step 1a).
+    curve: curve ? Array.from({ length: Math.max(...Object.keys(curve).map(Number).filter(Number.isFinite)) + 1 }, (_, s) => at(s)) : null,
     forYou: a.impressionSources?.forYou != null ? r2(a.impressionSources.forYou) : null,
     seconds,
   };
