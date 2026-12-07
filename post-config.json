@@ -3251,6 +3251,14 @@
     }
   },
   "_slate_comment": [
+    "SINCE 7 DEC 2026: TIKTOK IN THE EVENING. The video went up on TikTok at",
+    "13:45 on weekdays and on Instagram at 21:45. Instagram gave every good",
+    "video 1,100-2,600 views; TikTok's first test of about 400 viewers stopped",
+    "most of them. The owner agreed to try TikTok at 20:30 every day but",
+    "Friday (still 12:45, before Shabbat), so the test runs on the evening",
+    "crowd. A test, not a proven fix: compare the 1 s and 3 s holds and the",
+    "views after a week.",
+    "",
     "SINCE 28 NOV 2026: EXPLAINERS, SEVEN DAYS A WEEK, NO APPROVAL. On 27 Nov the",
     "owner rejected the map-journey format too and kept the ~40-second narrated",
     "explainers (videos/explain in demos/anim). They asked for a video every day",
@@ -3337,10 +3345,9 @@
       "6": { "tiktok": [], "instagram": [] }
     },
     "videos": {
-      "slots": { "tiktok": ["13:45"], "instagram": ["21:45"] },
+      "slots": { "tiktok": ["20:30"], "instagram": ["21:45"] },
       "slotsByDay": {
-        "5": { "tiktok": ["12:45"], "instagram": ["13:45"] },
-        "6": { "tiktok": ["20:30"], "instagram": ["21:45"] }
+        "5": { "tiktok": ["12:45"], "instagram": ["13:45"] }
       }
     },
     "rampDays": 7,
