@@ -19,6 +19,13 @@ import { soundOf } from '../video/tracks.js';
 // used/ once a slate holds it. One that finds no slot (a day with none left)
 // waits for the next. Nothing here skips the morning tap: an inbox post is an
 // item of the digest like any other.
+//
+// Videos go newest first (the owner's call, 14 Dec 2026). Each nightly run
+// writes tonight's video from what the last posted one taught it, and oldest
+// first posted every video about three days after it was made, so a fix reached
+// viewers three days late and the next post-mortem read a video made before it.
+// The older ones stay in the inbox as spares: they post on a day no newer video
+// came. Everything else still goes oldest first.
 
 export const inboxDir = () =>
   process.env.SLATE_INBOX_DIR || fileURLToPath(new URL('../../data/slate-inbox/', import.meta.url));
@@ -67,7 +74,7 @@ export function addToInbox(entry, dir = inboxDir()) {
   return file;
 }
 
-/** Every waiting entry, oldest first, and a warning for each file that cannot be used. */
+/** Every waiting entry (videos newest first, the rest oldest first), and a warning for each file that cannot be used. */
 export function readInbox(dir = inboxDir()) {
   if (!existsSync(dir)) return { entries: [], warnings: [] };
   const entries = [];
@@ -89,7 +96,9 @@ export function readInbox(dir = inboxDir()) {
     entries.push({ file, entry });
   }
   entries.sort((a, b) => String(a.entry.addedAt || '').localeCompare(String(b.entry.addedAt || '')));
-  return { entries, warnings };
+  // Videos and the rest take different slots (placeInbox), so the two orders never meet.
+  const clips = entries.filter((e) => e.entry.cand.kind === 'clip').reverse();
+  return { entries: [...entries.filter((e) => e.entry.cand.kind !== 'clip'), ...clips], warnings };
 }
 
 /**

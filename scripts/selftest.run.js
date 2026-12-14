@@ -10605,6 +10605,22 @@ group('the daily slate - one tap a day, and nothing goes out unapproved');
     ok('and leaves the slideshow slots alone', lanes.items[1].instagramAt === mon.instagram[0] && lanes.slots.tiktok.length === mon.tiktok.length);
     eq('a video is its own template', lanes.items[0].template, 'clip:hidden_gems_video');
 
+    // Videos newest first (the owner's call, 14 Dec 2026): the day's video slot takes
+    // the one made last night, and the older ones wait as spares. The rest stays oldest first.
+    {
+      const { mkdtempSync: mkTmp } = await import('node:fs');
+      const { tmpdir: tmpOf } = await import('node:os');
+      const dir = mkTmp(`${tmpOf()}/slate-order-`);
+      inboxMod.addToInbox({ cand: voiced, platforms: ['tiktok', 'instagram'], addedAt: '2026-12-11T00:00:00.000Z' }, dir);
+      inboxMod.addToInbox({ cand: { ...voiced, id: 'v7' }, platforms: ['tiktok', 'instagram'], addedAt: '2026-12-14T00:00:00.000Z' }, dir);
+      inboxMod.addToInbox({ cand: news, platforms: ['instagram'], addedAt: '2026-12-12T00:00:00.000Z' }, dir);
+      inboxMod.addToInbox({ cand: { ...news, id: 'c8' }, platforms: ['instagram'], addedAt: '2026-12-10T00:00:00.000Z' }, dir);
+      eq('videos come newest first, the rest oldest first', inboxMod.readInbox(dir).entries.map((e) => e.entry.cand.id).join(','), 'c8,c9,v7,v9');
+      const oneSlot = { tiktok: monV.tiktok.slice(0, 1), instagram: monV.instagram.slice(0, 1) };
+      const day = inboxMod.placeInbox(inboxMod.readInbox(dir).entries, mon, { date: '2026-10-12', videoSlots: oneSlot });
+      eq("so the day's one video slot takes the newest", day.items.filter((it) => it.cand.kind === 'clip').map((it) => it.cand.id).join(','), 'v7');
+    }
+
     // The digest shows a video as a video, with its sound, and a card as a card.
     const vDigest = digestMessage(st.newSlate({ date: '2026-10-12', items: lanes.items }));
     ok('the album plays the video itself', vDigest.media[0].type === 'video' && vDigest.media[0].media === clipUrl);

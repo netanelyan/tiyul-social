@@ -18,8 +18,9 @@ import { addToInbox, entryProblem, inboxDir, readInbox } from '../src/slate/inbo
 // WHAT THIS DOES WITH THEM. Copies each mp4 into the card host's folder, which is
 // what Zernio pulls a video from, and writes one slate inbox entry per video.
 // The slate gives inbox entries the earliest video slot of the day, so with one
-// video slot a day the queue posts one a day, oldest first. `addedAt` is spaced
-// a second apart per video to keep the order exactly as given.
+// video slot a day the queue posts one a day, newest first (src/slate/inbox.js).
+// `addedAt` is spaced a second apart per video, the first in the order the
+// newest, to keep the order exactly as given.
 //
 // ORDER. An `order.txt` in the folder (one id per line) wins; otherwise the
 // file names, sorted. The dry run prints the order before anything is written.
@@ -105,7 +106,8 @@ function main() {
   const base = String(process.env.CARD_PUBLIC_BASE_URLS || process.env.CARD_PUBLIC_BASE_URL || '').split(',')[0].trim().replace(/\/+$/, '');
 
   const start = Date.now();
-  const plan = orderOf(dir).map((id, i) => {
+  const order = orderOf(dir);
+  const plan = order.map((id, i) => {
     const meta = JSON.parse(readFileSync(path.join(dir, `${id}.json`), 'utf8'));
     for (const field of ['headline', 'caption', 'seconds']) {
       if (!meta[field]) throw new Error(`${id}.json has no ${field}`);
@@ -116,7 +118,7 @@ function main() {
     const entry = queueEntry(meta, {
       file: path.join(outDir, name),
       url: `${base}/${encodeURIComponent(name)}`,
-      addedAt: new Date(start + i * 1000).toISOString(),
+      addedAt: new Date(start + (order.length - 1 - i) * 1000).toISOString(),
     });
     if (notBefore) entry.notBefore = notBefore;
     const problem = entryProblem(entry);
