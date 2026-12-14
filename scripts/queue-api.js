@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/env.js';
-import { addToInbox, entryProblem, readInbox } from '../src/slate/inbox.js';
+import { addToInbox, entryProblem, inboxDir, readInbox } from '../src/slate/inbox.js';
 import { queueEntry } from './queue-videos.js';
 import * as zernioStats from '../src/metrics/zernio.js';
 
@@ -18,7 +18,10 @@ import * as zernioStats from '../src/metrics/zernio.js';
 // on 27 Nov 2026 that these post without their approval; the digest's skip
 // button is still the stop.
 //
-//   GET  /status   what is queued and every video ever made (by id)
+//   GET  /status   what is queued (oldest first), every video ever made (by
+//                  id), and `newest`: the one queued last, even once a slate
+//                  has taken it (the slate posts the newest first, so a run's
+//                  video is usually out of the queue by the next night)
 //   GET  /stats    what the posted videos did on TikTok and Instagram (from
 //                  Zernio), so a run can see which openings kept viewers,
 //                  with TikTok's per-second curve and when each line is said
@@ -119,9 +122,33 @@ function applyKitPatch(buf, id) {
 }
 
 function status() {
-  const queued = readInbox().entries.filter((e) => e.entry.cand?.clip?.format === 'queue').map((e) => e.entry.cand.id.replace(/^queue-/, ''));
+  // Oldest first, whatever order the slate posts them in (newest first since 14
+  // Dec 2026): the nightly briefs read `queued` in this order.
+  const queued = readInbox()
+    .entries.filter((e) => e.entry.cand?.clip?.format === 'queue')
+    .sort((a, b) => String(a.entry.addedAt || '').localeCompare(String(b.entry.addedAt || '')))
+    .map((e) => e.entry.cand.id.replace(/^queue-/, ''));
   const patches = existsSync(PATCHES) ? readdirSync(PATCHES).filter((n) => n.endsWith('.tgz')) : [];
-  return { queued, made: madeIds(), kitPatches: patches };
+  return { queued, made: madeIds(), newest: newestQueued(), kitPatches: patches };
+}
+
+/** The video queued last, waiting or already taken by a slate (used/), by its addedAt. */
+function newestQueued() {
+  let best = null;
+  for (const dir of [inboxDir(), path.join(inboxDir(), 'used')]) {
+    if (!existsSync(dir)) continue;
+    for (const n of readdirSync(dir).filter((x) => x.startsWith('queue-') && x.endsWith('.json'))) {
+      let e = null;
+      try {
+        e = JSON.parse(readFileSync(path.join(dir, n), 'utf8'));
+      } catch {
+        continue;
+      }
+      if (e?.cand?.clip?.format !== 'queue') continue;
+      if (!best || String(e.addedAt || '') > String(best.addedAt || '')) best = e;
+    }
+  }
+  return best ? best.cand.id.replace(/^queue-/, '') : null;
 }
 
 /**
