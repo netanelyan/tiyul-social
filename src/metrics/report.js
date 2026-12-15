@@ -177,6 +177,20 @@ export function weeklyReport({ days = 7, rows = null, now = Date.now() } = {}) {
     }
   }
 
+  // THE REELS, BY HOW MANY SWIPED AWAY IN THE FIRST THREE SECONDS. Instagram's own
+  // grade of the opening (./instagram.js, skipRateFor), so the best opening is the
+  // LOWEST number and the list runs from it down. Read off Instagram's numbers even
+  // where TikTok's lead the rest of this report: no other number here grades the
+  // first three seconds on Instagram.
+  const skipped = entries.filter((e) => e.ig?.skipRate != null).sort((a, b) => a.ig.skipRate - b.ig.skipRate);
+  if (skipped.length) {
+    lines.push('');
+    lines.push('🎬 ריילס באינסטגרם: כמה גללו הלאה ב-3 השניות הראשונות (פחות זה טוב)');
+    for (const e of skipped) {
+      lines.push(`   ${pct(e.ig.skipRate)} · ${num(e.ig.views)} צפיות · ${e.ig.watchSeconds ?? '?'} שנ׳ בממוצע · ${String(e.shape?.hookText || e.id).slice(0, 40)}`);
+    }
+  }
+
   // The suggestion, as a sentence, never as an edit.
   const byType = rankBy(entries, 'type');
   const solid = byType.filter((r) => !r.thin);

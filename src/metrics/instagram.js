@@ -57,6 +57,33 @@ export const METRICS = ['views', 'reach', 'saved', 'shares', 'likes', 'comments'
 export const REEL_METRICS = [...METRICS, 'ig_reels_avg_watch_time'];
 export const FEED_METRICS = [...METRICS, 'follows'];
 
+/**
+ * A reel's skip rate: the share of its views that swiped away inside the first three
+ * seconds. Meta added it on 3 Dec 2025 ("Applies to all versions", the Instagram
+ * Platform changelog) and defines it as skips in the first 3 seconds over initial
+ * views, estimated and still "in development". It is the one number that grades the
+ * opening alone, which is what the owner asked for on 15 Dec 2026 after a competitor's
+ * reel showed it: watch time mixes the opening with everything after it.
+ *
+ * ASKED FOR IN ITS OWN REQUEST, NOT ADDED TO REEL_METRICS. A metric Meta refuses fails
+ * the whole request, and the retry in insightsFor() blames whichever names appear in
+ * the error, but Meta's #100 answer lists the names it ACCEPTS. So a refusal of this
+ * new one would drop the six that work and keep the one that does not. A second call
+ * per reel costs nothing that matters, and a refusal here loses only this number.
+ */
+export const SKIP_METRIC = 'reels_skip_rate';
+
+export async function skipRateFor(mediaId) {
+  try {
+    const body = await graph(`${mediaId}/insights`, { metric: SKIP_METRIC });
+    const value = Number((body?.data || []).find((r) => r?.name === SKIP_METRIC)?.values?.[0]?.value);
+    return Number.isFinite(value) ? value : null;
+  } catch (e) {
+    console.log(`metrics: no skip rate for ${mediaId} - ${e.message}`);
+    return null;
+  }
+}
+
 export class MetricsError extends Error {
   constructor(message, { step, mediaId } = {}) {
     super(message);
@@ -155,6 +182,7 @@ export async function statsFor(mediaId, { reel = false, seconds = null } = {}) {
   try {
     const got = await insightsFor(mediaId, { metrics: reel ? REEL_METRICS : FEED_METRICS });
     if (!Object.keys(got).filter((k) => !k.startsWith('_')).length) return null;
+    const skip = reel ? await skipRateFor(mediaId) : null;
     return {
       views: got.views ?? null,
       reach: got.reach ?? null,
@@ -169,6 +197,8 @@ export async function statsFor(mediaId, { reel = false, seconds = null } = {}) {
         ? { watchSeconds: Math.round(got.ig_reels_avg_watch_time / 100) / 10 }
         : {}),
       ...(reel && Number(seconds) > 0 ? { seconds: Number(seconds) } : {}),
+      // Meta's number as Meta gave it; rates() in ./store.js turns it into a fraction.
+      ...(skip != null ? { skip } : {}),
       ...(got.follows != null ? { followers: got.follows } : {}),
       unsupported: got._unsupported || [],
     };

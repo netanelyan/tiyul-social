@@ -168,6 +168,7 @@ export function rates(stats) {
     seconds: null,
     watchRatio: null,
     fullWatchRate: null,
+    skipRate: null,
     followers: null,
   };
   if (!stats) return empty;
@@ -215,6 +216,16 @@ export function rates(stats) {
     // Already a percentage in the app, so it is stored as the fraction and printed
     // as a percentage like every other rate here. 5.03 typed in means 0.0503.
     fullWatchRate: Number.isFinite(Number(stats.fullWatch)) ? Number(stats.fullWatch) / 100 : null,
+    // THE SHARE THAT SWIPED AWAY IN THE FIRST THREE SECONDS (Instagram's
+    // reels_skip_rate, ./instagram.js). Meta's reference calls it a percentage, so
+    // 41.5 means 0.415. A value of 1 or under is read as already a fraction: a real
+    // skip rate under 1% does not happen, and if Meta ever sends 0.415 this still
+    // reads it right rather than printing 0.4%.
+    skipRate: Number.isFinite(Number(stats.skip))
+      ? Number(stats.skip) > 1
+        ? Number(stats.skip) / 100
+        : Number(stats.skip)
+      : null,
     // Not a rate. Followers from one post is a count, usually 0 or 1, and dividing it
     // by views produces a number with four leading zeros that tells nobody anything.
     followers: Number.isFinite(Number(stats.followers)) ? Number(stats.followers) : null,

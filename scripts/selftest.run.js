@@ -1599,6 +1599,26 @@ const withEnv = (patch, fn) => {
   }
 };
 
+// withEnv for an async fn: the patch stays until the promise settles. withEnv
+// restores as soon as fn returns, which for an async fn is at its first await, so
+// a second request inside it would run with the environment already put back.
+const withEnvAsync = async (patch, fn) => {
+  const saved = {};
+  for (const k of Object.keys(patch)) {
+    saved[k] = process.env[k];
+    if (patch[k] === undefined) delete process.env[k];
+    else process.env[k] = patch[k];
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+};
+
 withEnv({ ...IG, CHANNEL_ID: undefined }, () => {
   eq('Instagram only (no channel) is a valid setup', targetsFor({ CHANNEL_ID: undefined }).join(','), 'instagram');
 });
@@ -9420,11 +9440,11 @@ group('Instagram numbers - read with the publisher\'s token, and a reel says how
     const u = new URL(String(url));
     asked.push(u);
     const names = (u.searchParams.get('metric') || '').split(',');
-    const value = { views: 99, reach: 85, saved: 0, shares: 1, likes: 2, comments: 0, ig_reels_avg_watch_time: 2813, follows: 1 };
+    const value = { views: 99, reach: 85, saved: 0, shares: 1, likes: 2, comments: 0, ig_reels_avg_watch_time: 2813, follows: 1, reels_skip_rate: 41.5 };
     return { ok: true, json: async () => ({ data: names.map((name) => ({ name, values: [{ value: value[name] }] })) }) };
   };
   try {
-    const reel = await withEnv({ IG_AUTH: undefined, IG_ACCESS_TOKEN: 'IGAAtest', IG_USER_ID: '1' }, () =>
+    const reel = await withEnvAsync({ IG_AUTH: undefined, IG_ACCESS_TOKEN: 'IGAAtest', IG_USER_ID: '1' }, () =>
       statsFor('media-1', { reel: true, seconds: 8.6 })
     );
     eq('it asks the host the publisher uses', asked[0]?.host, 'graph.instagram.com');
@@ -9435,11 +9455,18 @@ group('Instagram numbers - read with the publisher\'s token, and a reel says how
     eq('with the video\'s own length beside them', reel?.seconds, 8.6);
     const r = rates(reel);
     ok('so the watch ratio comes out of the same function', Math.abs(r.watchRatio - 2.8 / 8.6) < 1e-9, String(r.watchRatio));
+    ok('the skip rate is not in the main request, so a refusal of it cannot cost the rest', !asked[0]?.searchParams.get('metric').includes('reels_skip_rate'));
+    eq('it is asked for on its own', asked[1]?.searchParams.get('metric'), 'reels_skip_rate');
+    eq('and kept as Meta gave it', reel?.skip, 41.5);
+    ok('a percentage becomes the fraction every other rate is', Math.abs(r.skipRate - 0.415) < 1e-9, String(r.skipRate));
+    ok('a fraction stays a fraction', Math.abs(rates({ views: 10, skip: 0.37 }).skipRate - 0.37) < 1e-9);
+    eq('no skip rate is null, not zero', rates({ views: 10 }).skipRate, null);
 
     asked.length = 0;
     const feed = await withEnv({ IG_AUTH: undefined, IG_ACCESS_TOKEN: 'IGAAtest', IG_USER_ID: '1' }, () =>
       statsFor('media-2', { reel: false })
     );
+    ok('a feed post is not asked for a skip rate', !asked.some((u) => u.searchParams.get('metric') === 'reels_skip_rate'));
     ok('a feed post is asked for the followers it brought', asked[0]?.searchParams.get('metric').includes('follows'));
     eq('and they land where /views puts them', feed?.followers, 1);
     eq('a feed post has no watch time', feed?.watchSeconds, undefined);
@@ -9500,6 +9527,36 @@ group('Instagram numbers - read with the publisher\'s token, and a reel says how
   ok('a clip draft points at the description below it', draft.includes('👇'));
   ok('without claiming a hand-off', !draft.includes('ידנית'));
   ok('a draft with nothing to paste does not', !published({ headline: 'x', succeeded: ['tiktok'], drafted: ['tiktok'] }).includes('👇'));
+}
+
+
+{
+  // META REFUSING THE SKIP RATE MUST NOT COST THE OTHER NUMBERS. Its #100 answer lists
+  // the names it accepts, which is why the skip rate is asked for on its own.
+  const { statsFor } = await import('../src/metrics/instagram.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const names = (new URL(String(url)).searchParams.get('metric') || '').split(',');
+    if (names.includes('reels_skip_rate')) {
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'metric[0] must be one of the following values: views, reach, saved, shares, likes, comments', code: 100 } }) };
+    }
+    return { ok: true, json: async () => ({ data: names.map((name) => ({ name, values: [{ value: name === 'views' ? 120 : 3 }] })) }) };
+  };
+  try {
+    const reel = await withEnvAsync({ IG_AUTH: undefined, IG_ACCESS_TOKEN: 'IGAAtest', IG_USER_ID: '1' }, () => statsFor('media-9', { reel: true, seconds: 10 }));
+    eq('a refused skip rate keeps the views', reel?.views, 120);
+    eq('and records no skip rate', reel?.skip, undefined);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  const { weeklyReport } = await import('../src/metrics/report.js');
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const row = (id, skip, hookText) => ({ id, at: '2026-12-14T08:00:00Z', shape: { hookText }, media: { instagram: id }, stats: { instagram: { views: 200, likes: 4, saved: 1, shares: 1, comments: 0, watchSeconds: 3, seconds: 9, skip } } });
+  const text = weeklyReport({ rows: [row('a', 62, 'פתיח חלש'), row('b', 38.5, 'פתיח חזק'), row('c', undefined, 'בלי מספר')], now });
+  ok('the weekly report lists the reels by skip rate', text.includes('גללו הלאה'), text);
+  ok('lowest first, because a low skip rate is the good opening', text.indexOf('38.5%') > 0 && text.indexOf('38.5%') < text.indexOf('62.0%'), text);
+  ok('a reel with no skip rate is left out of that list', !/\d% · .*בלי מספר/.test(text.slice(text.indexOf('גללו הלאה'))), text);
 }
 
 /* -------------------------------------------------------------------------- */
