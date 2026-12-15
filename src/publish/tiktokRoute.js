@@ -8,7 +8,13 @@ import {
   isPlatformLimit as isPlatformLimitTikTok,
   isConfigProblem as isConfigProblemTikTok,
 } from './tiktok.js';
-import { publishInstagram, describeError as describeInstagramError, isPlatformLimit as isPlatformLimitInstagram } from './instagram.js';
+import {
+  InstagramError,
+  publishInstagram,
+  instagramConfigured,
+  describeError as describeInstagramError,
+  isPlatformLimit as isPlatformLimitInstagram,
+} from './instagram.js';
 import {
   ZernioError,
   assertVideoSound,
@@ -23,9 +29,11 @@ import {
 // Which door a post leaves by, and what happens when that door fails.
 //
 // ONE PATH, SINCE 12 OCT 2026. Everything reaches here from the daily slate, which
-// the owner approves in the 08:00 digest. A clip's Instagram half is a Reel through
-// Zernio; Instagram photos and carousels keep the Instagram API they have published
-// through for months.
+// the owner approves in the 08:00 digest. Instagram photos and carousels keep the
+// Instagram API they have published through for months. A clip's Instagram half
+// was a Reel through Zernio until 15 Dec 2026; since then it is a Reel through the
+// Instagram API too, to stop paying Zernio for the Instagram account (see
+// publishInstagramRouted).
 //
 // TIKTOK GOES TO THE INBOX AS A DRAFT, SINCE 20 OCT 2026 (`publish.tiktok.via`).
 // The owner's call: the sound TikTok attached to Zernio's public posts was bad, and
@@ -96,16 +104,45 @@ export async function publishTikTokRouted(cand, { cfg = postConfig().publish.tik
   }
 }
 
+/** A login Instagram refuses: a dead or revoked token (190, 102), or a missing permission (10, 200-299). */
+const isLoginProblemInstagram = (e) => {
+  const code = Number(e?.code);
+  return e instanceof InstagramError && (code === 190 || code === 102 || code === 10 || (code >= 200 && code <= 299));
+};
+
 /**
- * Instagram: a clip is a Reel through Zernio, anything else the Instagram API.
+ * Instagram: everything through the Instagram API, a clip as a Reel.
  *
- * No fallback for the Reel. Instagram has no draft to fall back to, and the
- * ordinary retry in bot.js is the right answer to a failure Zernio reported.
+ * Since 15 Dec 2026, the owner's order to cut Zernio's cost (it charges for every
+ * connected account past its free two). Until then a clip was a Reel through
+ * Zernio, and that is still where it goes:
+ *   - with IG_REELS_VIA=zernio in .env;
+ *   - when the Instagram API has no login here (instagramConfigured());
+ *   - for that one post, when Instagram refuses the login (a dead token), while
+ *     Zernio still has the account. If Zernio has none either, the Instagram
+ *     error is the one reported, since a new token is the fix.
+ * Any other failure is the ordinary retry in bot.js, which keeps the container
+ * (instagramCreationId) so a retry never posts twice.
  */
 export async function publishInstagramRouted(cand, { deps = {}, env = process.env } = {}) {
   if (cand.kind !== 'clip') return (deps.graph || publishInstagram)(cand);
   assertVideoSound(cand);
-  return (deps.zernioVideo || publishZernioVideo)(cand, { platform: 'instagram', env, idempotencyKey: cand.zernioKeys?.instagram || null });
+  const zernio = () => (deps.zernioVideo || publishZernioVideo)(cand, { platform: 'instagram', env, idempotencyKey: cand.zernioKeys?.instagram || null });
+  const viaZernio = /^zernio$/i.test(String(env.IG_REELS_VIA || '').trim());
+  if (viaZernio || !(deps.instagramConfigured || instagramConfigured)()) return zernio();
+  try {
+    return await (deps.graph || publishInstagram)(cand);
+  } catch (e) {
+    if (!isLoginProblemInstagram(e)) throw e;
+    let res;
+    try {
+      res = await zernio();
+    } catch (z) {
+      if (isConfigProblemZernio(z)) throw e;
+      throw z;
+    }
+    return { ...res, notes: [...(res.notes || []), `אינסטגרם דחה את הטוקן (${describeInstagramError(e).split('\n')[0]}), ולכן הרילס עלה דרך Zernio. צריך טוקן חדש: npm run ig-token`] };
+  }
 }
 
 /* ---------------------------------------------- the four questions, for every door */

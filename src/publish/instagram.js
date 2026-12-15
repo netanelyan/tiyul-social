@@ -439,7 +439,8 @@ async function publishInstagramReel(cand, videoUrl) {
     params: {
       media_type: 'REELS',
       video_url: videoUrl,
-      caption: cand.instagramCaption || '',
+      // The same caption Zernio sent for a Reel: Instagram's, else TikTok's.
+      caption: cand.instagramCaption || cand.tiktokCaption || '',
       share_to_feed: 'true',
     },
     step: 'create_reel_container',

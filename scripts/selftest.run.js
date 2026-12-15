@@ -10456,8 +10456,37 @@ group('the daily slate - one tap a day, and nothing goes out unapproved');
   ok('a silent clip is refused before Zernio', silentRefused?.code === 'no_sound' && silentRefused?.step === 'config');
   ok('and is not sent to the inbox as a draft either', drafted === silentDrafted);
   let reelCall = null;
-  const reel = await publishInstagramRouted(narrated, { deps: { zernioVideo: async (c, o) => ((reelCall = o), { mediaId: '1789', via: 'zernio' }), graph: async () => ({ graph: true }) } });
-  ok('a clip goes to Instagram as a Reel through Zernio', reel.via === 'zernio' && reelCall?.platform === 'instagram');
+  const zernioReel = async (c, o) => ((reelCall = o), { mediaId: '1789', via: 'zernio' });
+  const loggedIn = () => true;
+  const reel = await publishInstagramRouted(narrated, { env: {}, deps: { zernioVideo: zernioReel, graph: async (c) => ({ graph: true, kind: c.kind }), instagramConfigured: loggedIn } });
+  ok('since 15 Dec 2026 a clip goes to Instagram as a Reel through the Instagram API', reel.graph === true && reel.kind === 'clip' && reelCall === null);
+  const reelViaZ = await publishInstagramRouted(narrated, { env: { IG_REELS_VIA: 'zernio' }, deps: { zernioVideo: zernioReel, graph: async () => ({ graph: true }), instagramConfigured: loggedIn } });
+  ok('IG_REELS_VIA=zernio sends it through Zernio, as until then', reelViaZ.via === 'zernio' && reelCall?.platform === 'instagram');
+  reelCall = null;
+  const noLogin = await publishInstagramRouted(narrated, { env: {}, deps: { zernioVideo: zernioReel, graph: async () => ({ graph: true }), instagramConfigured: () => false } });
+  ok('with no Instagram login here it goes through Zernio', noLogin.via === 'zernio' && reelCall?.platform === 'instagram');
+  const { InstagramError: IgErr } = await import('../src/publish/instagram.js');
+  const deadToken = async () => {
+    throw new IgErr('Error validating access token', { step: 'create_reel_container', code: 190 });
+  };
+  reelCall = null;
+  const fellBack = await publishInstagramRouted(narrated, { env: {}, deps: { zernioVideo: zernioReel, graph: deadToken, instagramConfigured: loggedIn } });
+  ok('a dead token: that Reel goes through Zernio, with a note asking for a new token', fellBack.via === 'zernio' && reelCall?.platform === 'instagram' && /npm run ig-token/.test(fellBack.notes?.join(' ') || ''));
+  let noZernio = null;
+  try {
+    await publishInstagramRouted(narrated, { env: {}, deps: { zernioVideo: async () => { throw new z.ZernioError('no connected instagram account in Zernio', { step: 'config', code: 'no_account' }); }, graph: deadToken, instagramConfigured: loggedIn } });
+  } catch (e) {
+    noZernio = e;
+  }
+  ok('and with no account in Zernio either, the Instagram error is the one reported', noZernio instanceof IgErr && noZernio.code === 190);
+  let other = null;
+  reelCall = null;
+  try {
+    await publishInstagramRouted(narrated, { env: {}, deps: { zernioVideo: zernioReel, graph: async () => { throw new IgErr('container ERROR', { step: 'container', code: 2207026 }); }, instagramConfigured: loggedIn } });
+  } catch (e) {
+    other = e;
+  }
+  ok('any other Instagram failure is not sent through Zernio (the ordinary retry, no second post)', other?.code === 2207026 && reelCall === null);
   const photo = await publishInstagramRouted({ id: 'p1', kind: 'post' }, { deps: { zernioVideo: async () => ({}), graph: async () => ({ graph: true }) } });
   ok('anything else still takes the Instagram API', photo.graph === true);
   let silentReel = null;

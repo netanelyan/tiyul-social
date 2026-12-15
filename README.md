@@ -905,9 +905,18 @@ through the slate inbox (`src/slate/inbox.js`) instead of an approval card.
 
 Every TikTok post leaves through [Zernio](https://zernio.com) (Late, renamed),
 which is free for one TikTok and one Instagram account: slideshows as photo
-carousels with TikTok's own auto music, clips as videos. A clip's Instagram half
-is a Reel through Zernio too; Instagram photos and carousels keep the Instagram
-API. `src/publish/tiktokRoute.js` decides per post:
+carousels with TikTok's own auto music, clips as videos. Instagram photos and
+carousels keep the Instagram API. `src/publish/tiktokRoute.js` decides per post:
+
+- **Since 15 Dec 2026 a clip's Instagram half is a Reel through the Instagram
+  API, not Zernio** (the owner's order to cut Zernio's cost: it charges for every
+  connected account past its free two). It still goes through Zernio with
+  `IG_REELS_VIA=zernio` in `.env`, when the Instagram API has no login here, and,
+  for that one post, when Instagram refuses the login (a dead token) while Zernio
+  still has the account; the post's notes then ask for `npm run ig-token`. Any
+  other failure is the ordinary retry, which keeps the container, so it never
+  posts twice. Once a Reel has gone out this way, the Instagram account can be
+  disconnected in Zernio's dashboard.
 
 - **There is no other way out to TikTok.** The `publish.tiktok.via` switch and the
   per-candidate flag that kept everything outside the slate a draft are gone, and
