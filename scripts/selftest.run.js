@@ -7530,6 +7530,88 @@ group('answering a comment with the link');
 }
 
 /* -------------------------------------------------------------------------- */
+group('reading the comments instead of waiting for the webhook');
+
+{
+  // THE WEBHOOK NEEDS ADVANCED ACCESS for comments; reading our own posts' comments
+  // does not. So the poller asks, and hands every comment to the same handler.
+  const store = await import('../src/store.js');
+  const { postConfig } = await import('../src/postConfig.js');
+  const poll = await import('../src/igReplies/poll.js');
+  const tag = Date.now();
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const iso = (ms) => new Date(ms).toISOString();
+  const fresh = `m-fresh-${tag}`;
+  const stranger = `m-stranger-${tag}`;
+  const old = `m-old-${tag}`;
+  store.noteIgPost(fresh, { slug: 'prague', destHe: 'פראג', candidateId: 'cand-p' });
+  store.noteIgPost(old, { slug: 'rome', destHe: 'רומא', candidateId: 'cand-r' });
+
+  const asked = [];
+  let counts = { [fresh]: 2, [stranger]: 5, [old]: 3 };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    asked.push(u.pathname);
+    let data = [];
+    if (u.pathname.endsWith('/media')) {
+      data = [
+        { id: fresh, comments_count: counts[fresh], timestamp: iso(now - 3_600_000) },
+        { id: stranger, comments_count: counts[stranger], timestamp: iso(now - 3_600_000) },
+        { id: old, comments_count: counts[old], timestamp: iso(now - 8 * 86_400_000) },
+      ];
+    } else if (u.pathname.endsWith(`/${fresh}/comments`)) {
+      data = [
+        { id: `c-ask-${tag}`, text: 'לפראג בבקשה', timestamp: iso(now - 600_000), from: { id: `u-a-${tag}`, username: 'a' } },
+        { id: `c-nice-${tag}`, text: 'יפה מאוד', timestamp: iso(now - 500_000), from: { id: `u-b-${tag}`, username: 'b' } },
+      ];
+    }
+    return { ok: true, json: async () => ({ data }) };
+  };
+  const sent = [];
+  const deps = { sendPrivateReply: async (a) => { sent.push(a); }, sendPublicReply: async () => {} };
+  const logs = [];
+  const cfg = postConfig().igReplies;
+  const wasOn = cfg.on;
+  const env = { IG_AUTH: undefined, IG_ACCESS_TOKEN: 'IGAAtest', IG_USER_ID: `me-${tag}` };
+  try {
+    poll.__reset();
+    cfg.on = false;
+    const off = await withEnvAsync(env, () => poll.pollOnce({ now, deps, onLog: (l) => logs.push(l) }));
+    eq('with the replies off it does not even ask', off.skipped, 'replies are off');
+    eq('no request at all', asked.length, 0);
+
+    cfg.on = true;
+    const first = await withEnvAsync(env, () => poll.pollOnce({ now, deps, onLog: (l) => logs.push(l) }));
+    eq('the comment that asked is answered', first.replied, 1);
+    eq('once', sent.length, 1);
+    eq('with the page of the post it was under', sent[0]?.slug, 'prague');
+    eq('as a reply to that comment', sent[0]?.commentId, `c-ask-${tag}`);
+    ok('a post it has no record of is not even read', !asked.some((p) => p.includes(`/${stranger}/comments`)));
+    ok('nor one too old for a private reply', !asked.some((p) => p.includes(`/${old}/comments`)));
+    ok('the answer is logged', logs.some((l) => l.includes('replied')), logs.join(' | '));
+    ok('the comment that did not ask is not', !logs.some((l) => l.includes('did not ask')), logs.join(' | '));
+
+    asked.length = 0;
+    await withEnvAsync(env, () => poll.pollOnce({ now, deps }));
+    ok('the same count again costs one request, not one per post', asked.length === 1, asked.join(' '));
+
+    poll.__reset();
+    await withEnvAsync(env, () => poll.pollOnce({ now, deps }));
+    eq('after a restart it reads again and still answers once', sent.length, 1);
+
+    counts = { ...counts, [fresh]: 3 };
+    asked.length = 0;
+    await withEnvAsync(env, () => poll.pollOnce({ now, deps }));
+    ok('a new comment makes it read that post again', asked.some((p) => p.includes(`/${fresh}/comments`)), asked.join(' '));
+  } finally {
+    cfg.on = wasOn;
+    globalThis.fetch = realFetch;
+    poll.__reset();
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 group('posting windows - Israel time, and not on Shabbat');
 
 {

@@ -42,6 +42,7 @@ import { KINDS, isSourcedKind } from './src/sources/places.js';
 import { resolveRequest } from './src/deck/request.js';
 import { parseTripArgs, BUDGET_MIN, BUDGET_MAX } from './src/plan/budget.js';
 import { startIgWebhook } from './src/igReplies/server.js';
+import { startIgPoller } from './src/igReplies/poll.js';
 import { buildWithFallback, describeAttempt } from './src/deck/attempt.js';
 import { buildFreeformDeck } from './src/deck/build.js';
 import { searchConfigured, remaining as searchRemaining, dailyBudget as searchBudget } from './src/search.js';
@@ -5302,6 +5303,10 @@ async function main() {
   // secret is missing, exactly as the admin site does with no users: an
   // endpoint that sends direct messages must not come up unauthenticated.
   startIgWebhook();
+  // And the same answers without the webhook: it reads the comments on our own
+  // recent posts every five minutes (./src/igReplies/poll.js says why). Does
+  // nothing while igReplies.on is false.
+  startIgPoller();
   console.log(`   daily run at ${RUN_HOUR}:00 · target ${dailyTarget()} · drip every ${POST_INTERVAL_MINUTES} min`);
   // WHAT IT WILL ACTUALLY BUILD, which stopped being the per-kind counters the day
   // the format rotation went in. The banner kept printing them, so a box with the

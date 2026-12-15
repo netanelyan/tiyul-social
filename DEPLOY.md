@@ -215,8 +215,22 @@ link to that destination's page. Meta calls this a **private reply**: one
 message per comment, within seven days of the comment, and it is the only
 route Instagram offers from a feed post to a tappable link.
 
-This is four separate things and three of them are in Meta's dashboard rather
-than here. Doing them out of order is the usual reason it does not work.
+**Two routes, and the first needs only step 1 below and the switch.** Since
+15 Dec 2026 the bot reads the comments on its own recent posts every five
+minutes (`src/igReplies/poll.js`) and answers through the same handler. That
+needs Standard Access only. The webhook (steps 2 to 4) is the other route, and
+Meta's setup page says "Advanced Access is required for `comments` and
+`live_comments` notifications", which means App Review and business
+verification, and the app must be Live. Both may run at once; the store's claim
+stops a comment being answered twice. `IG_REPLIES_POLL=0` turns the reading
+off.
+
+So for the reading route: do step 1, then flip `igReplies.on` (Turning it on,
+below), restart, and test from another account. Steps 2 to 4 are only for the
+webhook.
+
+The webhook is four separate things and three of them are in Meta's dashboard
+rather than here. Doing them out of order is the usual reason it does not work.
 
 ### 1. Permissions, and a new token
 
