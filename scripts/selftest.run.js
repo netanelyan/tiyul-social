@@ -6212,9 +6212,16 @@ group('the caption points at the page');
   ok('and it names the destination', bio.includes('פראג'), bio);
   ok('even when the random draw would have skipped one', !postConfig().caption.ctas.includes(bio));
 
-  // Instagram may ask for a comment ONLY when something answers comments.
+  // Instagram may ask for a comment ONLY when something answers comments. The
+  // replies are on since 18 Dec 2026, so "off" is set here for the test.
+  const replies = postConfig().igReplies;
+  const wasOn = replies.on;
+  replies.on = false;
   const off = captionCta({ siteSlug: 'prague', destHe: 'פראג', target: 'instagram', rand: () => 0.99 });
+  replies.on = wasOn;
   ok('with replies off Instagram points at the bio too', off.includes('בביו'), off);
+  const on = captionCta({ siteSlug: 'prague', destHe: 'פראג', target: 'instagram', rand: () => 0.99 });
+  ok('with replies on, as shipped, Instagram asks for the comment', wasOn ? !on.includes('בביו') : on.includes('בביו'), on);
 
   // No URL, ever, in either of them. Same rule as every other published string.
   for (const line of [postConfig().caption.siteCtaBioHe, postConfig().caption.siteCtaDmHe]) {
@@ -7322,8 +7329,10 @@ group('nothing promises a DM while nothing answers one');
   const { postConfig } = await import('../src/postConfig.js');
   const { siteSlideFor } = await import('../src/deck/follow.js');
 
-  // The listener is off, and this is the fact the whole guard hangs on.
-  eq('igReplies is off', postConfig().igReplies.on, false);
+  // The listener is on since 18 Dec 2026, when the owner's new Instagram token
+  // brought instagram_business_manage_comments and _messages; the guard below
+  // still has to hold for the day it is switched off again.
+  eq('igReplies is on', postConfig().igReplies.on, true);
 
   // WHAT THE GUARD IS FOR. Not a typo - a correct conditional being lost. Two
   // one-line checks in two files decide between the bio wording and the comment
@@ -7369,14 +7378,18 @@ group('nothing promises a DM while nothing answers one');
     'תגיבו "פראג" ונשלח לכם את הלינק'
   );
 
-  // The live call sites, end to end. With the config as it ships, neither
-  // platform's closing slide may ask for a comment.
+  // The live call sites, end to end. With the replies off, neither platform's
+  // closing slide may ask for a comment; with them on, as shipped since 18 Dec
+  // 2026, Instagram's does and TikTok's, where nothing answers, still does not.
   const deck = { siteSlug: 'prague', where: 'פראג' };
   for (const size of ['tiktok', 'instagram']) {
-    const slide = siteSlideFor(deck, { size, destHe: 'פראג', replies: postConfig().igReplies });
-    ok(`the ${size} site slide points at the bio`, slide.ctaHe.includes('בביו'), slide.ctaHe);
+    const slide = siteSlideFor(deck, { size, destHe: 'פראג', replies: { ...postConfig().igReplies, on: false } });
+    ok(`with replies off the ${size} site slide points at the bio`, slide.ctaHe.includes('בביו'), slide.ctaHe);
     ok(`and promises no message`, !promisesDm(slide.ctaHe), slide.ctaHe);
   }
+  const live = (size) => siteSlideFor(deck, { size, destHe: 'פראג', replies: postConfig().igReplies }).ctaHe;
+  ok('as shipped, TikTok\'s slide never promises a message', !promisesDm(live('tiktok')), live('tiktok'));
+  ok('and Instagram\'s asks for the comment', promisesDm(live('instagram')), live('instagram'));
 }
 
 /* -------------------------------------------------------------------------- */

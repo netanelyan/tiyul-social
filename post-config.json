@@ -3124,7 +3124,7 @@
     "caption: one switch, three places, the rule giveaway.on already followed."
   ],
   "igReplies": {
-    "on": false,
+    "on": true,
     "hourlyCap": 30,
     "keywords": [
       "מסלול",
