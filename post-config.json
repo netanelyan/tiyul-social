@@ -3132,8 +3132,28 @@
       "לינק",
       "קישור"
     ],
-    "dmHe": "הנה המסלול המלא ל{dest} 🙂\n{url}\n\nחינם, בלי הרשמה. אפשר לשנות כל יום ולשמור.",
-    "publicReplyHe": "שלחנו לך בהודעה 📩",
+    "_human_comment": [
+      "The owner, 18 Dec 2026: 'do the comment trick ... in a slick way that seems human'.",
+      "So a reply waits its own delayMinutes after the comment (2 to 8, picked per comment),",
+      "nothing goes out in quietHours (Israel time) or on Shabbat (schedule.shabbat), the",
+      "DM and the public reply are each one of several, picked per comment, in the first",
+      "person, and the same public reply never comes twice in a row. It never claims to be",
+      "a person and never chats: one DM, and an answer to it lands in the owner's inbox."
+    ],
+    "delayMinutes": [2, 8],
+    "quietHours": ["00:30", "07:30"],
+    "dmHe": [
+      "הנה המסלול ל{dest} 🙂\n{url}\nאפשר להזיז בו ימים ולשמור אותו.",
+      "בבקשה, המסלול המלא ל{dest}:\n{url}",
+      "היי, זה המסלול ל{dest}, עם המפה:\n{url}\nנסיעה טובה"
+    ],
+    "publicReplyHe": [
+      "שלחתי לך בפרטי",
+      "שלחתי לך בהודעה 🙂",
+      "שלחתי, זה מחכה בהודעות",
+      "בדרך אליך בפרטי",
+      "שלחתי לך עכשיו"
+    ],
     "utmSource": "instagram",
     "utmMedium": "dm"
   },

@@ -863,6 +863,15 @@ slide and the caption both fall back to pointing at the bio. `plans.giveaway.on`
 still works and is now `false`. See [`DEPLOY.md`](DEPLOY.md) for the Meta setup,
 including the one question about Advanced Access that is not settled.
 
+**It answers at a person's pace (18 Dec 2026).** The owner asked for the comment
+trick "in a slick way that seems human". A reply waits its own 2 to 8 minutes after
+the comment (`igReplies.delayMinutes`, picked from the comment's id), nothing goes
+out between 00:30 and 07:30 Israel time (`quietHours`) or on Shabbat, and the DM and
+the public reply are each one of several first-person texts (`dmHe` and
+`publicReplyHe` take a list), the public one never the same twice in a row
+(`src/igReplies/server.js` holdFor, `send.js`). It sends one DM and never chats: an
+answer to it lands in the account's inbox.
+
 ## One tap a day: the daily slate
 
 Volume is TikTok 2 a day in the first week and 3 after, Instagram 1 to 2, and the

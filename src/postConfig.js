@@ -738,25 +738,32 @@ function plans(raw) {
  */
 function igReplies(raw) {
   const on = raw.on === true;
-  const dmHe = String(raw.dmHe || '').trim();
+  // A string or, since 18 Dec 2026, a list: one is picked per comment (send.js),
+  // so the messages read like a person's and not like one template. Each is checked.
+  const list = (v) => (Array.isArray(v) ? v : [v]).map((s) => String(s ?? '').trim()).filter(Boolean);
+  const dmHe = list(raw.dmHe);
 
-  if (dmHe) {
-    if (!dmHe.includes('{url}')) {
+  for (const one of dmHe) {
+    if (!one.includes('{url}')) {
       throw new Error('post-config.json: igReplies.dmHe has no {url} - the reply would promise a link and send none');
     }
     // The placeholder is removed before the check, so the pattern that finds a
     // domain cannot fire on the thing that is going to become one.
-    if (URL_LIKE.test(dmHe.replace(/\{url\}/g, ''))) {
+    if (URL_LIKE.test(one.replace(/\{url\}/g, ''))) {
       throw new Error(
         'post-config.json: igReplies.dmHe carries an address - the link is built per post with its own campaign tag'
       );
     }
-  } else if (on) {
+  }
+  if (on && !dmHe.length) {
     throw new Error('post-config.json: igReplies.on is true with no dmHe - there is nothing to send');
   }
 
+  const [lo, hi] = Array.isArray(raw.delayMinutes) ? raw.delayMinutes.map(Number) : [2, 8];
+  const clock = (s, d) => (/^\d{1,2}:\d{2}$/.test(String(s)) ? String(s) : d);
+
   for (const [where, s] of [
-    ['publicReplyHe', raw.publicReplyHe],
+    ['publicReplyHe', list(raw.publicReplyHe).join(' ')],
     ['keywords', (raw.keywords || []).join(' ')],
   ]) {
     if (s && URL_LIKE.test(String(s))) throw new Error(`post-config.json: igReplies.${where} contains a URL`);
@@ -775,7 +782,10 @@ function igReplies(raw) {
     dmHe,
     // Optional. An empty string is how somebody turns the public half off
     // while keeping the DM, which is the half that matters.
-    publicReplyHe: String(raw.publicReplyHe || '').trim(),
+    publicReplyHe: list(raw.publicReplyHe),
+    // The pace (server.js, holdFor): minutes after the comment, and the night.
+    delayMinutes: [Math.max(0, num(lo, 2)), Math.max(num(lo, 2), num(hi, 8))],
+    quietHours: [clock(raw.quietHours?.[0], '00:30'), clock(raw.quietHours?.[1], '07:30')],
     utmSource: String(raw.utmSource || 'instagram').trim(),
     utmMedium: String(raw.utmMedium || 'dm').trim(),
   };

@@ -7612,6 +7612,37 @@ group('reading the comments instead of waiting for the webhook');
 }
 
 /* -------------------------------------------------------------------------- */
+group('comment replies at a person\'s pace, in a person\'s words (18 Dec 2026)');
+
+{
+  // "do the comment trick ... in a slick way that seems human": a few minutes after
+  // the comment, never at night or on Shabbat, and not the same words every time.
+  const { postConfig } = await import('../src/postConfig.js');
+  const { holdFor } = await import('../src/igReplies/server.js');
+  const { replyText, publicText } = await import('../src/igReplies/send.js');
+  const cfg = postConfig().igReplies;
+  ok('several DMs and public replies are configured', cfg.dmHe.length >= 3 && cfg.publicReplyHe.length >= 3);
+  ok('every DM carries the link, none an address of its own', cfg.dmHe.every((t) => t.includes('{url}')));
+  ok('first person: no "we sent"', !cfg.publicReplyHe.some((t) => t.includes('שלחנו')));
+  const tue = Date.parse('2026-12-15T12:00:00Z'); // Tuesday 14:00 in Israel
+  const c = (id, agoMin) => ({ commentId: id, at: tue - agoMin * 60_000 });
+  eq('a comment a minute old waits', holdFor(c('c1', 1), { now: tue }), 'delay');
+  eq('nine minutes on, it goes', holdFor(c('c1', 9), { now: tue }), null);
+  const waits = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [2, 3, 4, 5, 6, 7, 8].find((m) => !holdFor(c(id, m), { now: tue })));
+  ok('each comment waits its own 2 to 8 minutes', waits.every((m) => m >= 3 && m <= 8) && new Set(waits).size > 1, waits.join(','));
+  eq('a webhook comment, with no time, waits for the poller', holdFor({ commentId: 'w' }, { now: tue }), 'delay');
+  const hourAgo = (iso) => ({ commentId: 'c1', at: Date.parse(iso) - 3_600_000 });
+  eq('03:00 is night', holdFor(hourAgo('2026-12-15T01:00:00Z'), { now: Date.parse('2026-12-15T01:00:00Z') }), 'night');
+  eq('07:45 is morning', holdFor(hourAgo('2026-12-15T05:45:00Z'), { now: Date.parse('2026-12-15T05:45:00Z') }), null);
+  eq('Saturday noon is Shabbat', holdFor(hourAgo('2026-12-19T10:00:00Z'), { now: Date.parse('2026-12-19T10:00:00Z') }), 'shabbat');
+  const dms = new Set(['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8'].map((id) => replyText({ destHe: 'פראג', slug: 'prague', candidateId: 'x', commentId: id }).split('\n')[0]));
+  ok('the DM changes from comment to comment', dms.size > 1, [...dms].join(' | '));
+  ok('the same comment always gets the same DM', replyText({ destHe: 'פראג', slug: 'prague', candidateId: 'x', commentId: 'k1' }) === replyText({ destHe: 'פראג', slug: 'prague', candidateId: 'x', commentId: 'k1' }));
+  const pubs = ['p1', 'p1', 'p2', 'p2', 'p3'].map((id) => publicText(id));
+  ok('the public reply is never the same twice in a row', pubs.every((t, i) => !i || t !== pubs[i - 1]), pubs.join(' | '));
+}
+
+/* -------------------------------------------------------------------------- */
 group('posting windows - Israel time, and not on Shabbat');
 
 {

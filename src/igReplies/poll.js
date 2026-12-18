@@ -102,7 +102,7 @@ export async function commentsOn(mediaId, { pages = 3 } = {}) {
 }
 
 // The outcomes that happen to nearly every comment and say nothing worth a log line.
-const QUIET = new Set(['did not ask', 'already answered', 'our own comment', 'replies are off']);
+const QUIET = new Set(['did not ask', 'already answered', 'our own comment', 'replies are off', 'waiting']);
 
 /**
  * One look: every answerable post whose comment count went up, every comment on it
@@ -125,6 +125,7 @@ export async function pollOnce({ now = Date.now(), onLog = console.log, deps = {
       continue;
     }
     // Oldest first, so a person who asked twice is answered for the first ask.
+    let waits = false;
     for (const c of comments.sort((x, y) => x.at - y.at)) {
       if (c.at && now - c.at > WINDOW_MS) continue;
       if (store.igReplied(c.commentId, { mediaId: c.mediaId, userId: c.userId })) continue;
@@ -132,13 +133,15 @@ export async function pollOnce({ now = Date.now(), onLog = console.log, deps = {
       try {
         const why = await handleComment(c, { now, deps });
         if (why.startsWith('replied')) tally.replied++;
+        if (why === 'waiting') waits = true;
         if (!QUIET.has(why)) onLog(`ig replies: ${c.username || c.userId || 'someone'} on ${c.mediaId} - ${why}`);
       } catch (e) {
         onLog(`ig replies: handler threw on ${c.commentId}: ${e.message}`);
       }
     }
-    // Recorded after the pass, so a post whose read failed is tried again next time.
-    seen.set(m.mediaId, m.count);
+    // Recorded after the pass, so a post whose read failed is tried again next time,
+    // and not while a comment on it waits its turn (server.js, holdFor).
+    if (!waits) seen.set(m.mediaId, m.count);
   }
   return tally;
 }

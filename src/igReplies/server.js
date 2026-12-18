@@ -3,7 +3,8 @@ import { postConfig } from '../postConfig.js';
 import * as store from '../store.js';
 import { verifySignature, SIG_HEADER } from './verify.js';
 import { asksForLink } from './match.js';
-import { sendPrivateReply, sendPublicReply } from './send.js';
+import { sendPrivateReply, sendPublicReply, hashOf } from './send.js';
+import { israelNow, inShabbat } from '../schedule.js';
 
 // The listener Meta posts comments to.
 //
@@ -79,6 +80,31 @@ export function commentsIn(payload) {
 }
 
 /**
+ * Why this comment is not answered yet, or null: the pace a person keeps.
+ *
+ * The owner asked for the comment trick "in a slick way that seems human", and a
+ * DM that lands one second after the comment, at 03:00 or on Shabbat, is the
+ * opposite. So each comment waits its own few minutes (igReplies.delayMinutes,
+ * picked from its id so a restart keeps it), the night (igReplies.quietHours,
+ * Israel time) and Shabbat (schedule.shabbat) wait for the morning or the
+ * evening, all well inside Meta's seven days. The poller reads the post again
+ * while a comment waits (poll.js). A webhook comment has no time, so it waits
+ * for the poller.
+ */
+export function holdFor(c, { now = Date.now(), cfg = postConfig().igReplies } = {}) {
+  const at = new Date(now);
+  if (inShabbat(at)) return 'shabbat';
+  const mins = (s) => s.split(':').reduce((h, m) => Number(h) * 60 + Number(m));
+  const [from, to] = cfg.quietHours.map(mins);
+  const m = Math.round(israelNow(at).hour * 60);
+  if (from <= to ? m >= from && m < to : m >= from || m < to) return 'night';
+  const [lo, hi] = cfg.delayMinutes;
+  const wait = (lo + (hashOf(`delay:${c.commentId}`) % Math.max(1, Math.round((hi - lo) * 60))) / 60) * 60_000;
+  if (now < (c.at || now) + wait || !c.at) return 'delay';
+  return null;
+}
+
+/**
  * Answer one comment, or explain why not.
  *
  * Returns a short reason string for the log rather than throwing, because
@@ -102,6 +128,9 @@ export async function handleComment(c, { now = Date.now(), deps = {} } = {}) {
   if (!hit) return 'did not ask';
 
   if (store.igReplied(c.commentId, { mediaId: c.mediaId, userId: c.userId })) return 'already answered';
+
+  // Before the cap and the claim: a comment that waits keeps its chance.
+  if (holdFor(c, { now, cfg })) return 'waiting';
 
   // The cap is checked after the match so that an hour full of non-matching
   // comments does not count against it, and before the claim so a refusal

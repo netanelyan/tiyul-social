@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { postConfig } from '../postConfig.js';
 import { authMode, currentToken } from '../publish/instagram.js';
 
@@ -82,10 +83,25 @@ export function linkFor(slug, candidateId, { base = process.env.TIYULPLUS_BASE |
   return u.toString();
 }
 
-/** The message itself, with the link in it. */
-export function replyText({ destHe, slug, candidateId }) {
-  const cfg = postConfig().igReplies;
-  return cfg.dmHe.replace(/\{dest\}/g, destHe || '').replace(/\{url\}/g, linkFor(slug, candidateId));
+/** A number from a string, the same every time, so a restart picks the same words. */
+export const hashOf = (s) => createHash('sha256').update(String(s)).digest().readUInt32BE(0);
+
+/** The message itself, with the link in it: one of the configured DMs, picked by the comment. */
+export function replyText({ destHe, slug, candidateId, commentId = '' }) {
+  const list = postConfig().igReplies.dmHe;
+  const text = list[hashOf(`dm:${commentId}`) % list.length] || '';
+  return text.replace(/\{dest\}/g, destHe || '').replace(/\{url\}/g, linkFor(slug, candidateId));
+}
+
+let lastPublic = -1;
+/** The public receipt for one comment: picked by the comment, never the one used last time. */
+export function publicText(commentId) {
+  const list = postConfig().igReplies.publicReplyHe;
+  if (!list.length) return '';
+  let i = hashOf(`public:${commentId}`) % list.length;
+  if (i === lastPublic && list.length > 1) i = (i + 1) % list.length;
+  lastPublic = i;
+  return list[i];
 }
 
 /**
@@ -116,7 +132,7 @@ export async function sendPrivateReply(
     },
     body: JSON.stringify({
       recipient: { comment_id: String(commentId) },
-      message: { text: replyText({ destHe, slug, candidateId }) },
+      message: { text: replyText({ destHe, slug, candidateId, commentId }) },
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -146,7 +162,7 @@ export async function sendPrivateReply(
  * report the delivery as failed.
  */
 export async function sendPublicReply(commentId, { fetchImpl = fetch, timeoutMs = 15_000 } = {}) {
-  const text = postConfig().igReplies.publicReplyHe;
+  const text = publicText(commentId);
   if (!text) return null;
   const token = currentToken();
   if (!token) throw new ReplyError('no Instagram token', { step: 'config' });
